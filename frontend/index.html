@@ -6,30 +6,37 @@
   <title>Bark</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
-    #log { border: 1px solid #ccc; border-radius: 8px; padding: 12px; min-height: 160px; margin-bottom: 16px; white-space: pre-wrap; }
+    #log { border: 1px solid #ccc; border-radius: 8px; padding: 12px; min-height: 160px; margin-bottom: 8px; white-space: pre-wrap; }
+    #partial { color: #888; font-style: italic; min-height: 1.2em; margin-bottom: 16px; }
     .row { display: flex; gap: 8px; }
     input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 8px; }
     button { padding: 10px 16px; border: 0; border-radius: 8px; cursor: pointer; }
-    #mic { background: #eee; } #send { background: #111; color: #fff; }
+    #mic { background: #eee; } #mic.on { background: #e0362f; color: #fff; }
+    #send { background: #111; color: #fff; }
   </style>
 </head>
 <body>
   <h1>Bark</h1>
   <div id="log"></div>
+  <div id="partial"></div>
   <div class="row">
-    <button id="mic" title="wired up in Phase 1">🎤</button>
+    <button id="mic" title="click to start/stop talking">🎤</button>
     <input id="text" placeholder="type and press Enter" autofocus />
     <button id="send">Send</button>
   </div>
+
   <script>
     const logEl = document.getElementById("log");
+    const partialEl = document.getElementById("partial");
     const input = document.getElementById("text");
+    const micBtn = document.getElementById("mic");
 
     function append(who, msg) {
       logEl.textContent += `${who}: ${msg}\n`;
       logEl.scrollTop = logEl.scrollHeight;
     }
 
+    // ---- text echo (Phase 0) ----
     async function sendText() {
       const text = input.value.trim();
       if (!text) return;
@@ -42,11 +49,73 @@
       });
       append("bark", (await res.json()).reply);
     }
-
     document.getElementById("send").addEventListener("click", sendText);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") sendText(); });
-    document.getElementById("mic").addEventListener("click",
-      () => append("system", "mic gets wired up in Phase 1"));
+
+    // ---- mic streaming (Phase 1) ----
+    let ws, ctx, source, processor, stream, micOn = false;
+
+    micBtn.addEventListener("click", () => (micOn ? stopMic() : startMic()));
+
+    async function startMic() {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, sampleRate: 16000, echoCancellation: true, noiseSuppression: true },
+      });
+      ctx = new AudioContext({ sampleRate: 16000 });
+
+      ws = new WebSocket(`ws://${location.host}/stt/ws`);
+      ws.binaryType = "arraybuffer";
+      ws.onmessage = (e) => handleMessage(JSON.parse(e.data));
+      await new Promise((resolve) => (ws.onopen = resolve));
+
+      source = ctx.createMediaStreamSource(stream);
+      // ScriptProcessorNode is deprecated but the simplest way to read raw PCM;
+      // AudioWorklet is the modern (fiddlier) replacement.
+      processor = ctx.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = (e) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(floatTo16(e.inputBuffer.getChannelData(0)));
+        }
+      };
+      const mute = ctx.createGain();
+      mute.gain.value = 0; // keep the graph pulling audio without hearing ourselves
+      source.connect(processor);
+      processor.connect(mute);
+      mute.connect(ctx.destination);
+
+      micOn = true;
+      micBtn.classList.add("on");
+    }
+
+    function stopMic() {
+      micOn = false;
+      micBtn.classList.remove("on");
+      partialEl.textContent = "";
+      if (processor) processor.disconnect();
+      if (source) source.disconnect();
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      if (ctx) ctx.close();
+      if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+    }
+
+    function handleMessage(msg) {
+      if (msg.type === "partial") {
+        partialEl.textContent = msg.text;
+      } else if (msg.type === "final") {
+        partialEl.textContent = "";
+        const t = msg.transcript;
+        append("you (voice)", `${t.text}  [conf ${t.confidence.toFixed(2)}]`);
+      }
+    }
+
+    function floatTo16(f32) {
+      const out = new Int16Array(f32.length);
+      for (let i = 0; i < f32.length; i++) {
+        const s = Math.max(-1, Math.min(1, f32[i]));
+        out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      return out.buffer;
+    }
   </script>
 </body>
 </html>
