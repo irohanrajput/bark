@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.logging import configure_logging, log
+from app.stt.router import router as stt_router
 from app.telemetry import timed
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
+app.include_router(stt_router)
 
 
 class EchoIn(BaseModel):

@@ -9,14 +9,16 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     host: str = "127.0.0.1"
     port: int = 8000
-    
-    
-    
-    # stt fields
+
+    # STT (faster-whisper)
     stt_model: str = "base.en"
     stt_device: str = "cpu"
-    stt_compute_type:str = "int8"
+    stt_compute_type: str = "int8"
+
+    # VAD (energy-based)
+    vad_threshold: float = 0.01
+    vad_silence_ms: int = 700
+    vad_min_speech_ms: int = 300
 
 
 settings = Settings()
-  
