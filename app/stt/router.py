@@ -1,16 +1,18 @@
 import asyncio
 import io
+import logging
 
 import numpy as np
 from fastapi import APIRouter, Depends, UploadFile, WebSocket, WebSocketDisconnect
 from faster_whisper.audio import decode_audio
 
 from app.config import settings
-from app.logging import log
 from app.stt.schema import FinalTranscript, PartialTranscript, Transcript
 from app.stt.service import STTProvider, get_stt_provider
 from app.stt.vad import Utterance
 from app.telemetry import timed
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/stt", tags=["stt"])
 
@@ -47,22 +49,32 @@ async def stream(ws: WebSocket) -> None:
     )
     samples = 0
     last_partial = 0
-    log.info("stt_ws_connected")
+    logger.info("stt_ws_connected")
     try:
         while True:
             frame = _to_float(await ws.receive_bytes())
             samples += frame.size
             done = utt.add(frame)
             if done is not None:
-                transcript = await run_stt(provider, done)
-                await ws.send_json(FinalTranscript(transcript=transcript).model_dump())
+                t = await run_stt(provider, done)
+                await ws.send_json(
+                    FinalTranscript(
+                        text=t.text,
+                        confidence=t.confidence,
+                        language=t.language,
+                        duration=t.duration,
+                        model=t.model,
+                    ).model_dump()
+                )
                 last_partial = samples
             elif utt.started and samples - last_partial >= PARTIAL_EVERY:
-                text = (await provider.transcribe(utt.current(), SAMPLE_RATE)).text
-                await ws.send_json(PartialTranscript(text=text).model_dump())
+                p = await provider.transcribe(utt.current(), SAMPLE_RATE)
+                await ws.send_json(
+                    PartialTranscript(text=p.text, confidence=p.confidence).model_dump()
+                )
                 last_partial = samples
     except WebSocketDisconnect:
-        log.info("stt_ws_disconnected")
+        logger.info("stt_ws_disconnected")
 
 
 @timed("stt")

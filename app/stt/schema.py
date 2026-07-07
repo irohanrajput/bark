@@ -27,8 +27,13 @@ class Transcript(BaseModel):
 class PartialTranscript(BaseModel):
     type: Literal["partial"] = "partial"
     text: str
+    confidence: float
 
 
 class FinalTranscript(BaseModel):
     type: Literal["final"] = "final"
-    transcript: Transcript
+    text: str
+    confidence: float
+    language: str | None = None
+    duration: float = 0.0
+    model: str | None = None
