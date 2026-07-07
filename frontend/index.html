@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bark</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    #log { border: 1px solid #ccc; border-radius: 8px; padding: 12px; min-height: 160px; margin-bottom: 16px; white-space: pre-wrap; }
+    .row { display: flex; gap: 8px; }
+    input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 8px; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; cursor: pointer; }
+    #mic { background: #eee; } #send { background: #111; color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>Bark</h1>
+  <div id="log"></div>
+  <div class="row">
+    <button id="mic" title="wired up in Phase 1">🎤</button>
+    <input id="text" placeholder="type and press Enter" autofocus />
+    <button id="send">Send</button>
+  </div>
+  <script>
+    const logEl = document.getElementById("log");
+    const input = document.getElementById("text");
+
+    function append(who, msg) {
+      logEl.textContent += `${who}: ${msg}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    async function sendText() {
+      const text = input.value.trim();
+      if (!text) return;
+      append("you", text);
+      input.value = "";
+      const res = await fetch("/api/echo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      append("bark", (await res.json()).reply);
+    }
+
+    document.getElementById("send").addEventListener("click", sendText);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") sendText(); });
+    document.getElementById("mic").addEventListener("click",
+      () => append("system", "mic gets wired up in Phase 1"));
+  </script>
+</body>
+</html>
