@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     app_name: str = "bark"
     env: str = "dev"
     log_level: str = "INFO"
+    log_colors: bool = True
     host: str = "127.0.0.1"
     port: int = 8000
 
