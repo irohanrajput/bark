@@ -1,18 +1,33 @@
 # Bark
 
-A voice-first, AI-native platform built as a deep-dive **learning project**: streaming speech-to-text, an agentic LLM loop, retrieval, and memory — with **evaluation and observability wired into every stage**.
+Real-time voice AI platform — speak in the browser, watch live transcripts stream back. Built as a deep dive into production voice pipelines: streaming audio, VAD, STT, and per-stage observability.
 
-Not a product — a hands-on reference for how production voice-AI systems are actually built, measured, and observed.
+## How it works
 
-## Stack
+```mermaid
+flowchart LR
+    A["🎤 browser mic"] -->|"256 ms PCM chunks<br/>WebSocket"| B["FastAPI server"]
+    B --> C["VAD<br/>(energy + silence)"]
+    C -->|"utterance audio"| D["faster-whisper"]
+    D -->|"partial + final<br/>transcripts"| E["live UI stream"]
+```
 
-- **Backend:** FastAPI (async) + WebSockets
-- **STT:** faster-whisper (CTranslate2, CPU) behind a provider interface
-- **VAD:** energy-based (RMS + silence hangover)
-- **Config / logs:** pydantic-settings, structlog (JSON) + a `@timed` telemetry decorator
-- **Frontend:** one page — mic button + text bar, no build step
+Partials re-transcribe the growing utterance every ~1 s; a final fires after 700 ms of silence. Confidence comes from the model's log-probs. Every stage emits timing telemetry through one uniform log format.
 
-## Quickstart
+## Aim
+
+Build every layer of a production voice-AI system — each component followed by its own eval:
+
+- [x] **0 — Spine**: FastAPI, config, structured logging, timing telemetry
+- [x] **1 — Audio + transcription**: mic → PCM → WebSocket → VAD → faster-whisper
+- [ ] **2 — STT eval**: WER/CER on LibriSpeech
+- [ ] **3 — LLM + tool calling**: hand-rolled agent loop
+- [ ] **4 — Agent eval**: tool-selection accuracy, LLM-as-judge
+- [ ] **5 — RAG**: embeddings + Qdrant
+- [ ] **6 — RAG eval**: context precision/recall, faithfulness
+- [ ] **7 — Memory**: short-term + semantic long-term
+
+## Setup
 
 ```bash
 cp .env.example .env
@@ -20,36 +35,9 @@ poetry install
 poetry run uvicorn app.main:app --reload --port 8000
 ```
 
-Open **http://127.0.0.1:8000** in Chrome, click 🎤, talk, then pause — you'll see live partial transcripts, then a final one. (Browse to the served URL; don't open `index.html` as a file — relative WS/API paths need a real host.)
-
-First run downloads the `base.en` Whisper model (~140 MB).
+Open http://127.0.0.1:8000, click 🎤, talk. First run downloads the `base.en` model (~140 MB).
 
 ## API
 
-- `POST /stt/transcribe` — upload audio (any format) → `Transcript`
+- `POST /stt/transcribe` — audio file → transcript
 - `WS /stt/ws` — stream 16 kHz int16 PCM → `partial` / `final` messages
-- `GET /health`, `GET /docs`
-
-## Roadmap
-
-Phases are logical and dependency-ordered. The rhythm: build a component, then immediately build its eval.
-
-**Core**
-- [x] **0 — Spine** — FastAPI, config, structured logging, timing decorator, web page
-- [x] **1 — Audio + transcription** — mic → PCM → WS → VAD → faster-whisper → partial/final
-- [ ] **2 — STT eval** — WER/CER scorers, LibriSpeech dataset, runner, report
-- [ ] **3 — LLM + tool calling** — transcript → LLM → hand-rolled tool loop (calculator, weather)
-- [ ] **4 — Agent / tool eval** — tool-selection accuracy, LLM-as-judge for correctness + hallucination
-- [ ] **5 — RAG** — embeddings + Qdrant, chunk → embed → retrieve → inject
-- [ ] **6 — RAG eval** — context precision/recall, faithfulness, answer relevance
-- [ ] **7 — Memory** — short-term buffer + semantic/long-term (reuses the RAG stack)
-
-**Deferred**
-- [ ] 8 — Observability + experiments (Langfuse, OTel, Prometheus/Grafana)
-- [ ] 9 — LangGraph refactor
-- [ ] 10 — TTS + full voice loop
-- [ ] 11 — Reliability, multi-provider, benchmarking
-
-## V1 scope
-
-No desktop app (web page instead). No LangGraph (hand-rolled tool loop). One provider per layer, behind an interface. Storage-light to start (SQLite / in-memory); add Postgres + Qdrant when the data needs it.
