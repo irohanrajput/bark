@@ -1,6 +1,6 @@
 # Bark
 
-Real-time voice AI platform — speak in the browser, watch live transcripts stream back. Built as a deep dive into production voice pipelines: streaming audio, VAD, STT, and per-stage observability.
+Real-time voice AI platform — speak in the browser, watch live transcripts stream back. Built as a deep dive into voice pipelines: streaming audio, VAD, STT, and per-stage observability.
 
 ## How it works
 
